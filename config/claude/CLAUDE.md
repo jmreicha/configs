@@ -23,5 +23,6 @@ The agent-tools:sdlc skill is the entry point for this lifecycle and routes to t
 - Always write a failing test first when adding a new feature or fixing something.
 - Always take a step back after implementing a solution and see if there is a better way to do it in terms of scalability, maintainability, etc.
 
+- Never use worktrees unless specifically told to.
 - Never make assumptions without asking first.
 - Never print or store secret values in chat, notes, memory, or files. Refer to them by op:// reference.

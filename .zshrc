@@ -207,6 +207,9 @@ export LANG=en_US.UTF-8
 export LANGUAGE=en_US.UTF-8
 export LC_ALL=en_US.UTF-8
 
+# Mise
+export MISE_ENV="dev"
+
 # Python
 # export PYTHON_AUTO_VRUN=true
 # export PYTHON_VENV_NAME=".venv"
@@ -216,8 +219,6 @@ export TENV_AUTO_INSTALL="true"
 export TERRAGRUNT_LOCAL="true"
 # Centralized location for terraform cached files
 export TF_PLUGIN_CACHE_DIR="$HOME/.terragrunt/plugins"
-# Optimization to speed up dep fetching
-export TG_DEPENDENCY_FETCH_OUTPUT_FROM_STATE="true"
 # Centralized location for terragrunt cached files
 export TG_DOWNLOAD_DIR="$HOME/.terragrunt/cache"
 # Use local creds

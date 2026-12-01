@@ -262,8 +262,15 @@ rules:
     match:
       - { cmd: [terraform, tofu, terragrunt], args: [[apply, destroy, import]] }
       - { cmd: helm, args: [[install, upgrade, uninstall, rollback]] }
-    # Same as k8s/ask-destructive: the local Docker Desktop cluster is fair game.
-    unless: { cmd: helm, regex: "/--kube-context[= ]docker-desktop(\\s|$)/" }
+    unless:
+      # Same as k8s/ask-destructive: the local Docker Desktop cluster is fair game.
+      - { cmd: helm, regex: "/--kube-context[= ]docker-desktop(\\s|$)/" }
+      # Local AWS emulators (localstack, MiniStack, floci, ...) are disposable. Must be set
+      # inline; TERRAGRUNT_LOCAL=true still targets real AWS.
+      - { env: { AWS_ENDPOINT_URL: "http://localhost:*" } }
+      - { env: { AWS_ENDPOINT_URL: "http://127.0.0.1:*" } }
+      - { env: { AWS_ENDPOINT_URL: "http://host.docker.internal:*" } }
+      - { env: { AWS_ENDPOINT_URL: "http://localhost.localstack.cloud:*" } }
     action: ask
     description: "This applies infrastructure changes."
     tests:
@@ -275,7 +282,17 @@ rules:
         - terragrunt run --all apply
         - helm upgrade web ./chart
         - helm upgrade web ./chart --kube-context prod
+        - TERRAGRUNT_LOCAL=true terragrunt apply
+        - AWS_ENDPOINT_URL=https://s3.amazonaws.com terraform apply
+        - AWS_ENDPOINT_URL=http://localhost.evil.com terraform apply
+        - export AWS_ENDPOINT_URL=http://localhost:4566; terraform apply
       allow:
+        - AWS_ENDPOINT_URL=http://localhost:4566 terraform apply
+        - AWS_ENDPOINT_URL=http://127.0.0.1:4566 tofu destroy -auto-approve
+        - env AWS_ENDPOINT_URL=http://localhost.localstack.cloud:4566 terragrunt apply
+        - aws-vault exec lytxread -- env AWS_ENDPOINT_URL=http://localhost:4566 terragrunt apply
+        - tflocal apply
+        - tflocal destroy
         - terraform plan
         - terragrunt plan
         - helm list
