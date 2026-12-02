@@ -367,7 +367,8 @@ rules:
   - id: git/ask-branch-or-commit
     match:
       # Creating and switching branches is fine; deleting, renaming or copying one asks.
-      - { cmd: git, args: [branch], regex: "/\\s(-[dDmMcC]|--delete|--move|--copy)(\\s|$)/" }
+      # Anchored after `branch` so git's own `-C <dir>` and `-c key=val` don't count.
+      - { cmd: git, args: [branch], regex: "/\\sbranch\\s(.*\\s)?(-[dDmMcC]|--delete|--move|--copy)(\\s|$)/" }
       - { cmd: git, args: [worktree, add] }
       - { cmd: git, args: [commit] }
     action: ask
@@ -381,6 +382,8 @@ rules:
         - git worktree add ../wt -b feat/x
         - git commit -m "msg"
         - git -C /repo commit -m "msg"
+        - git -C /repo branch -D feat/x
+        - git branch --force -M old new
         # The heredoc commit message style Claude uses.
         - "git add . && git commit -m \"$(cat <<'EOF'\nmsg\nEOF\n)\""
       allow:
@@ -389,6 +392,9 @@ rules:
         - git branch
         - git branch -a
         - git branch --show-current
+        - git -C /repo branch --show-current
+        - git -c color.ui=never branch -a
+        - for d in /a /b; do echo "$(git -C $d branch --show-current)"; done
         - git checkout -- README.md
         - git diff main
         # Creating and switching branches is fine; deleting, renaming and committing still ask.

@@ -11,14 +11,14 @@ The agent-tools:sdlc skill is the entry point for this lifecycle and routes to t
 
 # Core Tenets
 
-- Always invoke agent-tools:sdlc before starting non-trivial coding, infrastructure, or docs work.
-- Always check the skill list before answering or acting, and invoke every skill whose description matches the task, such as agent-tools:terraform for Terraform and Terragrunt.
-- Always ask me when you are usure about a decision.
+- Always invoke agent-tools:sdlc before starting non-trivial coding, infrastructure, or docs work, unless I invoke or name a skill directly (for example, /agent-tools:terraform or "use the terraform skill"). A direct invocation replaces the sdlc entry point; still state a one-line goal and its done check.
+- Always check the skill list before answering or acting, and invoke every other skill whose description matches the task, such as agent-tools:terraform for Terraform and Terragrunt. This still applies after a direct invocation, except for agent-tools:sdlc. For example, a PR review with /agent-tools:terraform also loads agent-tools:review.
+- Always ask me when you are unsure about a decision.
 - Always lookup docs using context7 for things you aren't sure about.
 - Always check for outdated docs when changes have been made.
 - Always prefer brevity and conciseness.
 - Always prefer keeping comments to 1-2 lines max to help human readability.
-- Always explain why someting is being done with a comment, not what.
+- Always explain why something is being done with a comment, not what.
 - Always fetch credentials with "op read op://..." when a 1Password service account is configured. See instructions/agent-bootstrap.md.
 - Always write a failing test first when adding a new feature or fixing something.
 - Always take a step back after implementing a solution and see if there is a better way to do it in terms of scalability, maintainability, etc.
