@@ -362,27 +362,73 @@ rules:
         - python3 -m pytest
         - python3 script.py
 
-  # Claude must not delete or rename branches, add worktrees, or commit on its own initiative.
+  # Warn, not deny: a repo already on these tools keeps them (conventions skill).
+  - id: python/prefer-ruff
+    match:
+      - { cmd: [black, isort, flake8, pylint, autopep8] }
+      - { cmd: [python, python3], flags: [-m], args: [[black, isort, flake8, pylint, autopep8]] }
+    action: warn
+    description: The house linter and formatter is ruff.
+    hint: "Use `uv run ruff check --fix` and `uv run ruff format`, unless the repo already uses this tool."
+    tests:
+      warn:
+        - black .
+        - uv run isort src
+        - python -m flake8
+      allow:
+        - uv run ruff check --fix
+        - ruff format
+        - git log --grep black
+
+  - id: python/prefer-ty
+    match:
+      - { cmd: [mypy, pyright] }
+      - { cmd: [python, python3], flags: [-m], args: [mypy] }
+    action: warn
+    description: The house type checker is ty.
+    hint: "Use `uv run ty check`, unless the repo already uses this tool."
+    tests:
+      warn:
+        - mypy src
+        - uv run pyright
+        - python3 -m mypy .
+      allow:
+        - uv run ty check
+        - ty check src
+
+  # prek runs .pre-commit-config.yaml unchanged, so the swap is mechanical.
+  - id: python/prek-not-pre-commit
+    match: { cmd: pre-commit }
+    action: rewrite
+    to: { cmd: prek }
+    description: Commit hooks run with prek.
+    tests:
+      rewrite:
+        "pre-commit run --all-files": "prek run --all-files"
+        "pre-commit install": "prek install"
+      allow:
+        - prek run --all-files
+
+  # Claude must not rename or copy branches, add worktrees, or commit on its own initiative.
+  # Deleting branches is fine: the user cleans up merged branches often.
   # ask (not deny) so an explicit request can still go through with your OK.
   - id: git/ask-branch-or-commit
     match:
-      # Creating and switching branches is fine; deleting, renaming or copying one asks.
+      # Creating, switching, and deleting branches is fine; renaming or copying one asks.
       # Anchored after `branch` so git's own `-C <dir>` and `-c key=val` don't count.
-      - { cmd: git, args: [branch], regex: "/\\sbranch\\s(.*\\s)?(-[dDmMcC]|--delete|--move|--copy)(\\s|$)/" }
+      - { cmd: git, args: [branch], regex: "/\\sbranch\\s(.*\\s)?(-[mMcC]|--move|--copy)(\\s|$)/" }
       - { cmd: git, args: [worktree, add] }
       - { cmd: git, args: [commit] }
     action: ask
-    description: Deleting or renaming branches, new worktrees, and commits need an explicit request from the user.
-    hint: Leave changes in the working tree and ask the user before committing or removing branches.
+    description: Renaming branches, new worktrees, and commits need an explicit request from the user.
+    hint: Leave changes in the working tree and ask the user before committing or renaming branches.
     tests:
       ask:
-        - git branch -D feat/x
-        - git branch -d feat/x
         - git branch -m old new
         - git worktree add ../wt -b feat/x
         - git commit -m "msg"
         - git -C /repo commit -m "msg"
-        - git -C /repo branch -D feat/x
+        - git -C /repo branch -m old new
         - git branch --force -M old new
         # The heredoc commit message style Claude uses.
         - "git add . && git commit -m \"$(cat <<'EOF'\nmsg\nEOF\n)\""
@@ -392,6 +438,10 @@ rules:
         - git branch
         - git branch -a
         - git branch --show-current
+        - git branch -D feat/x
+        - git branch -d feat/x
+        - git branch --delete feat/x
+        - git -C /repo branch -D chore/renovate-automerge-on-green
         - git -C /repo branch --show-current
         - git -c color.ui=never branch -a
         - for d in /a /b; do echo "$(git -C $d branch --show-current)"; done
