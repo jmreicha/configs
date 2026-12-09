@@ -124,3 +124,35 @@ export function ticketRef(text) {
   const key = (url.searchParams.get("selectedIssue") ?? url.pathname.match(/\/browse\/([^/]+)/)?.[1] ?? "").toUpperCase();
   return KEY.test(key) ? key : null;
 }
+
+// acli's first line is a generic headline ("failed to search work items"); the cause follows it.
+export function friendlyError(output) {
+  if (/unauthorized|auth login/i.test(output)) return "Run acli jira auth login --web first";
+  if (/not found|ENOENT/i.test(output)) return "Install acli (Brewfile.extras)";
+  const lines = output.split("\n").map((l) => l.trim())
+    .filter((l) => l && !/outdated version|^Follow this link/i.test(l));
+  return lines.join(": ") || "acli failed with no output";
+}
+
+// acli can't list a ticket's transitions, so offer the finished statuses the project has used.
+export const doneStatusArgs = (project) => ["jira", "workitem", "search", "--jql",
+  `project = ${project} AND statusCategory = Done AND updated >= -180d ORDER BY updated DESC`, "--fields", "status", "--limit", "200", "--json"];
+
+export function doneStatuses(issues) {
+  const counts = new Map();
+  for (const i of issues) { const n = i.fields?.status?.name; if (n) counts.set(n, (counts.get(n) ?? 0) + 1); }
+  const names = [...counts].sort((a, b) => b[1] - a[1]).map(([n]) => n);
+  return names.length ? names : ["Done"];
+}
+
+// acli takes a comma list of keys; one validated key keeps a click to the ticket on screen.
+export function transitionArgs(key, status) {
+  if (!KEY.test(key)) throw new Error(`Not a ticket key: ${key}`);
+  return ["jira", "workitem", "transition", "--key", key, "--status", status, "--yes", "--json"];
+}
+
+// acli exits 0 when Jira refuses a transition; only the JSON says whether it happened.
+export function transitionError(result) {
+  if (result?.successCount > 0) return null;
+  return result?.results?.find((r) => r.status !== "SUCCESS")?.message ?? "Transition failed";
+}

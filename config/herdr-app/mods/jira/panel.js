@@ -3,13 +3,7 @@ import { v_flex, h_flex, InputState, Input, TextView } from "gpui-base";
 import { exec, home, theme, nextCommand } from "herdr";
 import { openUrl } from "./open.js";
 import { adfToMarkdown } from "./adf.js";
-import { SEARCH_ARGS, ticketRef, parentArgs, parentOf, mapLimit, viewArgs, childArgs, prSearchArgs, projectOf, groupByProject, matches, siteFrom, browseUrl, relatedPrs, detailRows, linkedWork, prTone, ago, byStatus, isOpen } from "./jira.js";
-
-function friendlyError(output) {
-  if (/unauthorized|auth login/i.test(output)) return "Run acli jira auth login --web first";
-  if (/not found|ENOENT/i.test(output)) return "Install acli (Brewfile.extras)";
-  return output.trim().split("\n")[0];
-}
+import { SEARCH_ARGS, ticketRef, parentArgs, parentOf, mapLimit, viewArgs, childArgs, prSearchArgs, projectOf, groupByProject, matches, siteFrom, browseUrl, relatedPrs, detailRows, linkedWork, prTone, ago, byStatus, isOpen, friendlyError, doneStatusArgs, doneStatuses, transitionArgs, transitionError } from "./jira.js";
 
 // Jira isn't tied to a workspace, so everything runs locally from home.
 async function run(cmd, args) {
@@ -27,6 +21,12 @@ function statusColor(issue, t) {
   return /backlog/i.test(name) ? t.dim : t.muted;
 }
 
+// Two overlapping outlined pills: a theme-colored chain that no font or emoji set can restyle.
+function chainIcon(color) {
+  const pill = (left) => div().absolute().top(2).left(left).w(8).h(5).rounded(3).border_1().border_color(color);
+  return div().relative().w(13).h(9).child(pill(0)).child(pill(5));
+}
+
 // Assigned, not-done tickets grouped by project. Refreshed by hand only: tickets change slowly.
 export class Panel {
   init(_props, cx) {
@@ -36,6 +36,8 @@ export class Panel {
     // key -> parent (or null); cached so labels show at once and only new tickets are looked up.
     this.parents = JSON.parse(localStorage.getItem("parents") ?? "{}");
     this.filters = { text: "", projects: new Set(), statuses: new Set() };
+    // project -> finished status names, looked up once per session.
+    this.doneByProject = {};
     this.search = InputState.new({ placeholder: "Filter, or Enter a key / URL" });
     this.search.on("change", (_e, cx) => { this.filters = { ...this.filters, text: this.search.value() }; cx.notify(); });
     this.search.on("submit", (_e, cx) => this.openRef(cx));
@@ -142,6 +144,21 @@ export class Panel {
       .children(values.map((v) => this.chip(`jira-${set}-${v}`, v, picked.has(v), (cx) => this.toggle(set, v, cx), t)));
   }
 
+  // The row's own click opens the ticket, so the copy must not bubble up to it.
+  copyLink(id, key, t) {
+    const copied = this.copied === key;
+    return div().id(id).flex_none().px(4).h(18).flex().items_center().rounded(5).cursor_pointer().text_size(11)
+      .text_color(copied ? t.done : t.dim).hover((s) => s.bg(t.hover))
+      .on_click((_e, cx) => {
+        cx.stop_propagation();
+        cx.write_to_clipboard(browseUrl(this.site, key));
+        this.copied = key;
+        cx.notify();
+        cx.spawn(async (cx) => { await cx.sleep(1500); if (this.copied === key) { this.copied = null; cx.notify(); } });
+      })
+      .child(copied ? "✓" : chainIcon(t.dim));
+  }
+
   row(issue, t) {
     const f = issue.fields ?? {}, color = statusColor(issue, t), parent = this.parents[issue.key];
     return v_flex().id(`jira-${issue.key}`).flex_none().px(10).py(6).gap(3).rounded(7).cursor_pointer()
@@ -149,6 +166,7 @@ export class Panel {
       .child(h_flex().gap(8).items_center()
         .child(div().flex_none().w(6).h(6).rounded(3).bg(color))
         .child(div().flex_none().text_size(11).text_color(t.accent).child(issue.key))
+        .when(Boolean(this.site), (e) => e.child(this.copyLink(`jira-copy-${issue.key}`, issue.key, t)))
         .child(div().flex_1().min_w(0).truncate().child(f.summary ?? "")))
       .child(h_flex().pl(14).gap(8).text_size(11).text_color(t.dim)
         .child(div().flex_none().text_color(color).child(f.status?.name ?? ""))
@@ -192,6 +210,48 @@ export class Panel {
       finally { detail.loading = false; cx.notify(); }
     });
     cx.notify();
+  }
+
+  // Resolve lists the project's finished statuses; picking one arms it, a second click sends it.
+  toggleClose(cx) {
+    const d = this.detail, project = projectOf(d.issue.key);
+    d.close = d.close ? null : { pick: null, busy: false, error: null };
+    if (d.close && !this.doneByProject[project]) {
+      cx.spawn(async (cx) => {
+        try { this.doneByProject[project] = doneStatuses(await acli(doneStatusArgs(project))); }
+        catch { this.doneByProject[project] = ["Done"]; }
+        cx.notify();
+      });
+    }
+    cx.notify();
+  }
+
+  pickClose(status, cx) {
+    const d = this.detail, c = d.close;
+    if (c.busy) return;
+    if (c.pick !== status) { c.pick = status; c.error = null; cx.notify(); return; }
+    c.busy = true;
+    const key = d.issue.key;
+    cx.spawn(async (cx) => {
+      try {
+        const err = transitionError(await acli(transitionArgs(key, status)));
+        if (err) throw new Error(err);
+        this.issues = this.issues.filter((i) => i.key !== key);
+        if (this.detail === d) { d.close = null; d.issue = await acli(viewArgs(key)); }
+      } catch (e) { c.error = String(e.message ?? e); c.busy = false; c.pick = null; }
+      cx.notify();
+    });
+    cx.notify();
+  }
+
+  closeBar(t) {
+    const c = this.detail.close, statuses = this.doneByProject[projectOf(this.detail.issue.key)];
+    return h_flex().flex_none().flex_wrap().px(12).py(8).gap(6).items_center().border_b(1).border_color(t.border)
+      .child(div().text_size(11).text_color(t.dim).child("Resolve as"))
+      .when(!statuses, (e) => e.child(div().text_size(11).text_color(t.dim).child("…")))
+      .children((statuses ?? []).map((name) => this.chip(`jira-close-${name}`,
+        c.pick === name ? (c.busy ? `${name}…` : `Confirm ${name}?`) : name, c.pick === name, (cx) => this.pickClose(name, cx), t)))
+      .when(Boolean(c.error), (e) => e.child(div().w_full().text_size(11).text_color(t.ansi1).child(c.error)));
   }
 
   back(cx) {
@@ -289,15 +349,19 @@ export class Panel {
       .child(h_flex().h(42).flex_none().px(10).gap(4).items_center().border_b(1).border_color(t.border)
         .child(link("jira-back", this.trail?.length ? `← ${this.trail.at(-1).issue.key}` : "← Back", (_e, cx) => this.back(cx)))
         .child(div().flex_1())
+        .when(isOpen(issue), (e) => e.child(link("jira-close", this.detail.close ? "Cancel" : "Resolve", (_e, cx) => this.toggleClose(cx))))
         .when(Boolean(this.site), (e) => e.child(link("jira-open", "Open ↗", () => openUrl(browseUrl(this.site, issue.key))))))
       .child(v_flex().flex_none().px(12).pt(12).pb(10).gap(6).border_b(1).border_color(t.border)
-        .child(div().id("jira-detail-key").text_size(11).text_color(t.accent).when(Boolean(this.site), (e) => e.cursor_pointer().underline()
-          .on_click(() => openUrl(browseUrl(this.site, issue.key)))).child(issue.key))
+        .child(h_flex().gap(2).items_center()
+          .child(div().id("jira-detail-key").text_size(11).text_color(t.accent).when(Boolean(this.site), (e) => e.cursor_pointer().underline()
+            .on_click(() => openUrl(browseUrl(this.site, issue.key)))).child(issue.key))
+          .when(Boolean(this.site), (e) => e.child(this.copyLink("jira-copy-detail", issue.key, t))))
         .child(div().text_size(15).font_semibold().child(f.summary ?? ""))
         .child(h_flex().gap(5).flex_wrap()
           .when(Boolean(f.status?.name), (e) => e.child(this.pill(f.status.name, statusColor(issue, t), t)))
           .when(Boolean(f.issuetype?.name), (e) => e.child(this.pill(f.issuetype.name, t.muted, t)))
           .when(Boolean(priority), (e) => e.child(this.pill(priority, /high/i.test(priority) ? t.blocked : t.muted, t)))))
+      .when(Boolean(this.detail.close), (e) => e.child(this.closeBar(t)))
       .child(v_flex().id("jira-detail-scroll").flex_1().min_h(0).overflow_y_scrollbar().px(12).pt(10).pb(16).child(this.detailBody(t)));
   }
 
