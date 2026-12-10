@@ -4,7 +4,8 @@
     "CLAUDE_CODE_ENABLE_TODO_TOOLS": "1"
   },
   "attribution": {
-    "commit": ""
+    "commit": "",
+    "pr": ""
   },
   "permissions": {
     "allow": [
@@ -27,6 +28,16 @@
             "command": "rtk hook claude"
           }
         ]
+      },
+      {
+        "matcher": "Edit|Write|Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "~/.claude/hooks/skill-reminder.sh",
+            "timeout": 10
+          }
+        ]
       }
     ],
     "SessionStart": [
@@ -37,6 +48,11 @@
             "type": "command",
             "command": "f=\"$HOME/.claude/hooks/herdr-agent-state.sh\"; [ -f \"$f\" ] && bash \"$f\" session || true",
             "timeout": 10
+          },
+          {
+            "type": "command",
+            "command": "~/.claude/hooks/link-check.sh",
+            "timeout": 5
           }
         ]
       },

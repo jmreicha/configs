@@ -569,3 +569,26 @@ rules:
         - ~/.aws/config
         - ~/.ssh/id_ed25519.pub
         - ~/.ssh/config
+
+  # ~/configs is the source of truth. mv, cp, and sed -i swap a symlink for a plain file, and the copy drifts.
+  # Match the last argument only, so copying a linked file elsewhere stays allowed.
+  - id: claude/no-replace-linked-config
+    match:
+      - { cmd: mv, regex: '/\s[\x27\x22]?(~|\$HOME|\$\{HOME\}|\/Users\/[^\/\s]+)\/\.claude\/(settings\.json|CLAUDE\.md|hooks\/\S*|rules\/arbiter\S*)[\x27\x22]?\s*$/' }
+      - { cmd: cp, regex: '/\s[\x27\x22]?(~|\$HOME|\$\{HOME\}|\/Users\/[^\/\s]+)\/\.claude\/(settings\.json|CLAUDE\.md|hooks\/\S*|rules\/arbiter\S*)[\x27\x22]?\s*$/' }
+      - { cmd: sed, flags: [-i], regex: '/\s[\x27\x22]?(~|\$HOME|\$\{HOME\}|\/Users\/[^\/\s]+)\/\.claude\/(settings\.json|CLAUDE\.md|hooks\/\S*|rules\/arbiter\S*)[\x27\x22]?\s*$/' }
+    description: "This file is a symlink into ~/configs. Replacing it breaks the link, and the two copies drift."
+    hint: "Edit ~/configs/config/claude/<file> in place, such as with the Edit tool or `jq ... > tmp && cat tmp > target`."
+    tests:
+      deny:
+        - mv /tmp/settings.new ~/.claude/settings.json
+        - cp settings.json $HOME/.claude/settings.json
+        - sed -i '' 's/a/b/' ~/.claude/settings.json
+        - mv /tmp/x /Users/someone/.claude/hooks/skill-reminder.sh
+        - cp new.md ~/.claude/CLAUDE.md
+      allow:
+        - mv /tmp/x ./.claude/settings.json
+        - cp ~/.claude/settings.json /tmp/settings.bak
+        - mv /tmp/x ~/.claude/settings.local.json
+        - sed -n 1,5p ~/.claude/settings.json
+        - echo "mv x ~/.claude/settings.json"

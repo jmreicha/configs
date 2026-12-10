@@ -268,6 +268,8 @@ configure() {
     rm -rf "$HOME/.claude/CLAUDE.md" || true && ln -s "$INSTALLER_PATH/configs/config/claude/CLAUDE.md" "$HOME/.claude/CLAUDE.md"
     mkdir -p "$HOME/.claude/hooks"
     rm -rf "$HOME/.claude/hooks/statusline.sh" || true && ln -s "$INSTALLER_PATH/configs/config/claude/statusline.sh" "$HOME/.claude/hooks/statusline.sh"
+    rm -rf "$HOME/.claude/hooks/skill-reminder.sh" || true && ln -s "$INSTALLER_PATH/configs/config/claude/skill-reminder.sh" "$HOME/.claude/hooks/skill-reminder.sh"
+    rm -rf "$HOME/.claude/hooks/link-check.sh" || true && ln -s "$INSTALLER_PATH/configs/config/claude/link-check.sh" "$HOME/.claude/hooks/link-check.sh"
     mkdir -p "$HOME/.claude/rules"
     rm -rf "$HOME/.claude/rules/arbiter" || true && ln -s "$INSTALLER_PATH/configs/config/claude/arbiter" "$HOME/.claude/rules/arbiter"
     rm -rf "$HOME/.config/ghostty/config" || true && ln -s "$INSTALLER_PATH/configs/config/ghostty/config" "$HOME/.config/ghostty/config"
