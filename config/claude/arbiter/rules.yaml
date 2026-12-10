@@ -238,6 +238,64 @@ rules:
       ask: ["gcloud compute instances delete vm-1"]
       allow: ["gcloud compute instances list"]
 
+  # Cloudflare fronts production traffic; DNS, WAF, and Worker changes need a human OK.
+  - id: cloudflare/ask-writes
+    match:
+      - cmd: cf
+        args:
+          [
+            [
+              create, "create-*", edit, update, "update-*", bulk-apply, import,
+              deploy, purge, put, patch, set, add,
+              enable, disable, rotate, scan-trigger,
+            ],
+          ]
+      - cmd: wrangler
+        args: [[deploy, publish, rollback, put, create, upload, execute]]
+      # Raw API writes: an explicit write method, or a request body (which implies POST).
+      - cmd: curl
+        regex: "/^(?=.*api\\.cloudflare\\.com)(?=.*(\\s-X ?|\\s--request[= ])(POST|PUT|PATCH)\\b|.*\\s(-d|--data[a-z-]*|-F|--form)\\s)/i"
+    # The GraphQL Analytics API is read-only, so its POST bodies are queries, not writes.
+    unless: { cmd: curl, regex: "/api\\.cloudflare\\.com\\/client\\/v4\\/graphql/" }
+    action: ask
+    description: "This Cloudflare command changes zones, DNS, WAF rules, or Workers."
+    tests:
+      ask:
+        - cf rulesets update xyz
+        - cf cache purge --zone example.com
+        - wrangler deploy
+        - wrangler secret put API_KEY
+        - curl -X PATCH https://api.cloudflare.com/client/v4/zones/z/dns_records/r
+        - curl -s https://api.cloudflare.com/client/v4/zones/z/purge_cache -d '{}'
+      allow:
+        - curl -s https://api.cloudflare.com/client/v4/graphql -d '{}'
+        - cf dns records list --zone example.com
+        - cf analytics query top-n gateway-http
+        - cf auth whoami
+        - cf auth login
+        - wrangler whoami
+        - curl -s https://api.cloudflare.com/client/v4/zones
+
+  # Deleting Cloudflare zones, records, or rules can take production traffic offline.
+  - id: cloudflare/no-deletes
+    match:
+      - { cmd: cf, args: [[delete, "delete-*", remove, "remove-*"]] }
+      - { cmd: wrangler, args: [delete] }
+      - { cmd: curl, regex: "/^(?=.*api\\.cloudflare\\.com).*(\\s-X ?|\\s--request[= ])DELETE\\b/i" }
+    description: "This command deletes Cloudflare resources."
+    hint: "Ask the user to run the deletion themselves."
+    tests:
+      deny:
+        - cf dns records delete abc123 --zone example.com
+        - cf zones delete z
+        - cf rulesets rules delete rs r
+        - wrangler delete my-worker
+        - curl -X DELETE https://api.cloudflare.com/client/v4/zones/z/dns_records/r
+      allow:
+        - cf dns records list --zone example.com
+        - wrangler whoami
+        - curl -s https://api.cloudflare.com/client/v4/zones
+
   # Like kubectl --context: never rely on the active gcloud config's project.
   - id: gcloud/require-project
     match: { cmd: gcloud }

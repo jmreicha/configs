@@ -229,6 +229,8 @@ export TG_STRICT_MODE="true"
 export TG_TF_FORWARD_STDOUT="true"
 # Default to using terraform
 export TG_TF_PATH="terraform"
+# Use Terragrunt caching
+export TG_PROVIDER_CACHE="true"
 
 # SSH
 export SSH_KEY_PATH="$HOME/.ssh/id_rsa"
