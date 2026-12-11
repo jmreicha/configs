@@ -8,11 +8,14 @@ cmd=$(printf '%s' "$input" | jq -r '.tool_input.command // empty')
 transcript=$(printf '%s' "$input" | jq -r '.transcript_path // empty')
 
 # PR and issue bodies are prose written late in long sessions, after the sdlc routing has scrolled away.
-# Match gh only where a command starts, so `echo gh pr create` stays quiet.
-at_cmd='(^|[;&|(][[:space:]]*)gh[[:space:]]+'
+# Match gh only where a command starts, including after ! and loop keywords, so `echo gh pr create` stays quiet.
+at_cmd='(^|[;&|(!][[:space:]]*|(^|[[:space:]])(until|while|do|then|if|time)[[:space:]]+)gh[[:space:]]+'
 if [ -n "$cmd" ]; then
   if printf '%s' "$cmd" | grep -qE "${at_cmd}pr[[:space:]]+create"; then
-    skills="agent-tools:docs agent-tools:review"
+    skills="agent-tools:docs agent-tools:review agent-tools:pr"
+  elif printf '%s' "$cmd" | grep -qE "${at_cmd}pr[[:space:]]+checks"; then
+    # Waiting on checks alone misses review bots like Copilot; the pr skill also waits for reviews.
+    skills="agent-tools:pr"
   elif printf '%s' "$cmd" | grep -qE "${at_cmd}(pr[[:space:]]+edit.*--body|issue[[:space:]]+(create|edit.*--body))"; then
     skills="agent-tools:docs"
   else
@@ -41,4 +44,4 @@ done
 [ -n "$missing" ] || exit 0
 
 jq -n --arg m "${missing# }" '{hookSpecificOutput: {hookEventName: "PreToolUse",
-  additionalContext: ("This write needs these skills, which are not loaded: " + $m + ". Load them first, or state in one line why they do not apply.")}}'
+  additionalContext: ("This step needs these skills, which are not loaded: " + $m + ". Load them first, or state in one line why they do not apply.")}}'
