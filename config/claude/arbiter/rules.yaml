@@ -175,18 +175,25 @@ rules:
           ],
         ]
     # The local Docker Desktop cluster is disposable, so changes there don't need a prompt.
-    unless: { regex: "/--context[= ]docker-desktop(\\s|$)/" }
+    # args match anywhere, so excuse read-only commands that name a verb: `auth can-i patch`, `rollout status`.
+    unless: { regex: "/--context[= ]docker-desktop(\\s|$)|\\sauth\\s+can-i\\s|\\srollout\\s+(status|history)(\\s|$)/" }
     action: ask
     description: "This kubectl command changes cluster state."
     tests:
       ask:
         - kubectl --context prod delete pod web-1
         - kubectl --context prod apply -f deploy.yaml
+        - kubectl --context prod rollout restart deploy/web
+        - kubectl --context prod rollout undo deploy/web
       allow:
         - kubectl --context prod get pods
         - kubectl --context prod logs deploy/delete-worker
         - kubectl --context docker-desktop delete pod web-1
         - kubectl apply -f deploy.yaml --context=docker-desktop
+        - kubectl --context prod auth can-i patch daemonsets -n otel-collector
+        - kubectl --context prod auth can-i update secrets
+        - kubectl --context prod rollout status deploy/web
+        - kubectl --context prod rollout history deploy/web
 
   - id: aws/ask-destructive
     match:
