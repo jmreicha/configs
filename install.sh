@@ -35,13 +35,15 @@ set_env_paths() {
     elif [[ ${CODESPACES-} ]]; then
         # Set the home dir to our codespaces path
         INSTALLER_PATH="/workspaces/.codespaces/.persistedshare/dotfiles"
-    elif [[ ${CI-} ]]; then
+    elif [[ ${CI-} = true ]]; then
         # Set the home dir to custom path if we're running in CI
         INSTALLER_PATH="${RUNNER_PATH}"
     else
         # Set the default dir to home
         INSTALLER_PATH="${HOME}"
     fi
+    # An empty path would link everything to /configs and break the shell
+    [[ -d "$INSTALLER_PATH/configs" ]] || { echo "INSTALLER_PATH '$INSTALLER_PATH' has no configs dir" >&2; exit 1; }
 
     mkdir -p "$HOME/.config"
 }
@@ -267,9 +269,10 @@ configure() {
     rm -rf "$HOME/.claude/settings.json" || true && ln -s "$INSTALLER_PATH/configs/config/claude/settings.json" "$HOME/.claude/settings.json"
     rm -rf "$HOME/.claude/CLAUDE.md" || true && ln -s "$INSTALLER_PATH/configs/config/claude/CLAUDE.md" "$HOME/.claude/CLAUDE.md"
     mkdir -p "$HOME/.claude/hooks"
-    rm -rf "$HOME/.claude/hooks/statusline.sh" || true && ln -s "$INSTALLER_PATH/configs/config/claude/statusline.sh" "$HOME/.claude/hooks/statusline.sh"
-    rm -rf "$HOME/.claude/hooks/skill-reminder.sh" || true && ln -s "$INSTALLER_PATH/configs/config/claude/skill-reminder.sh" "$HOME/.claude/hooks/skill-reminder.sh"
-    rm -rf "$HOME/.claude/hooks/link-check.sh" || true && ln -s "$INSTALLER_PATH/configs/config/claude/link-check.sh" "$HOME/.claude/hooks/link-check.sh"
+    # Glob so new hook scripts get linked without editing this file
+    for hook in "$INSTALLER_PATH"/configs/config/claude/*.sh; do
+        ln -sfn "$hook" "$HOME/.claude/hooks/$(basename "$hook")"
+    done
     mkdir -p "$HOME/.claude/rules"
     rm -rf "$HOME/.claude/rules/arbiter" || true && ln -s "$INSTALLER_PATH/configs/config/claude/arbiter" "$HOME/.claude/rules/arbiter"
     rm -rf "$HOME/.config/ghostty/config" || true && ln -s "$INSTALLER_PATH/configs/config/ghostty/config" "$HOME/.config/ghostty/config"
