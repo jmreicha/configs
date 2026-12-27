@@ -1,6 +1,8 @@
 [settings]
 idiomatic_version_file_enable_tools = ["go", "java", "node", "python"]
 trusted_config_paths = ["~/git/jmreicha"]
+# Each go binary finds its own GOROOT; an exported one breaks tools built with another Go, like prek's golangci-lint hook.
+go.set_goroot = false
 
 [tools]
 # Language tools

@@ -484,6 +484,9 @@ rules:
       - { cmd: git, args: [branch], regex: "/\\sbranch\\s(.*\\s)?(-[mMcC]|--move|--copy)(\\s|$)/" }
       - { cmd: git, args: [worktree, add] }
       - { cmd: git, args: [commit] }
+    # Repos in temp folders are throwaway. `cd /tmp/x; git commit` still asks, because a failed cd
+    # would commit in the real repo.
+    unless: { dir: ["/tmp/*", "/private/tmp/*", "$TMPDIR/*"] }
     action: ask
     description: Renaming branches, new worktrees, and commits need an explicit request from the user.
     hint: Leave changes in the working tree and ask the user before committing or renaming branches.
@@ -495,6 +498,8 @@ rules:
         - git -C /repo commit -m "msg"
         - git -C /repo branch -m old new
         - git branch --force -M old new
+        - cd /tmp/x; git commit -m "msg"
+        - cd /tmp/x && cd /repo && git commit -m "msg"
         # The heredoc commit message style Claude uses.
         - "git add . && git commit -m \"$(cat <<'EOF'\nmsg\nEOF\n)\""
       allow:
@@ -507,12 +512,15 @@ rules:
         - git branch -d feat/x
         - git branch --delete feat/x
         - git -C /repo branch -D chore/renovate-automerge-on-green
+        - git -C /private/tmp/x commit -m "msg"
+        - cd /tmp/x && git add . && git commit -m "msg"
+        - d=$(mktemp -d) && cd "$d" && git init && git commit -m "msg"
         - git -C /repo branch --show-current
         - git -c color.ui=never branch -a
         - for d in /a /b; do echo "$(git -C $d branch --show-current)"; done
         - git checkout -- README.md
         - git diff main
-        # Creating and switching branches is fine; deleting, renaming and committing still ask.
+        # Creating, switching, and deleting branches is fine; renaming and committing still ask.
         - git switch main
         - git checkout main
         - git switch -c feat/x
