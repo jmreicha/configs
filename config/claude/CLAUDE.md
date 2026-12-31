@@ -4,7 +4,7 @@
 
 The general workflow should follow the following development lifecycle.
 
-Discovery -> Issue/PRD/Design/ADR -> Specs -> Failing tests -> Implement + fix failing tests -> Security review -> Observe -> Refactors -> Update docs/diagrams -> (Repeat)
+Discovery -> Issue/PRD/Design/ADR -> Specs -> Failing tests -> Implement + fix failing tests -> Security review -> Observe -> Refactors -> Update docs/diagrams -> Learn/Retro -> (Repeat)
 
 The agent-tools:sdlc skill is the entry point for this lifecycle and routes to the other skills.
 
