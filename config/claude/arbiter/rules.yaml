@@ -174,15 +174,16 @@ rules:
             taint,
           ],
         ]
-    # Local Docker Desktop and kind clusters are disposable, so changes there don't need a prompt.
+    # Local Docker Desktop, OrbStack, and kind clusters are disposable, so changes there don't need a prompt.
     # args match anywhere, so excuse read-only commands that name a verb: `auth can-i patch`, `rollout status`.
-    unless: { regex: "/--context[= ](docker-desktop|kind-[a-z0-9.-]+)(\\s|$)|\\sauth\\s+can-i\\s|\\srollout\\s+(status|history)(\\s|$)/" }
+    unless: { regex: "/--context[= ](docker-desktop|orbstack|kind-[a-z0-9.-]+)(\\s|$)|\\sauth\\s+can-i\\s|\\srollout\\s+(status|history)(\\s|$)/" }
     action: ask
     description: "This kubectl command changes cluster state."
     tests:
       ask:
         - kubectl --context prod delete pod web-1
         - kubectl --context prod-kind-1 delete pod web-1
+        - kubectl --context prod-orbstack delete pod web-1
         - kubectl --context prod apply -f deploy.yaml
         - kubectl --context prod rollout restart deploy/web
         - kubectl --context prod rollout undo deploy/web
@@ -191,6 +192,8 @@ rules:
         - kubectl --context prod logs deploy/delete-worker
         - kubectl --context docker-desktop delete pod web-1
         - kubectl apply -f deploy.yaml --context=docker-desktop
+        - kubectl --context orbstack delete pod web-1
+        - kubectl apply -f deploy.yaml --context=orbstack
         - kubectl --context kind-e2e delete pod web-1
         - kubectl apply -f deploy.yaml --context=kind-e2e
         - kubectl --context prod auth can-i patch daemonsets -n otel-collector
@@ -331,8 +334,8 @@ rules:
       - { cmd: [terraform, tofu, terragrunt], args: [[apply, destroy, import]] }
       - { cmd: helm, args: [[install, upgrade, uninstall, rollback]] }
     unless:
-      # Same as k8s/ask-destructive: local Docker Desktop and kind clusters are fair game.
-      - { cmd: helm, regex: "/--kube-context[= ](docker-desktop|kind-[a-z0-9.-]+)(\\s|$)/" }
+      # Same as k8s/ask-destructive: local Docker Desktop, OrbStack, and kind clusters are fair game.
+      - { cmd: helm, regex: "/--kube-context[= ](docker-desktop|orbstack|kind-[a-z0-9.-]+)(\\s|$)/" }
       # Local AWS emulators (localstack, MiniStack, floci, ...) are disposable. Must be set
       # inline; TERRAGRUNT_LOCAL=true still targets real AWS.
       - { env: { AWS_ENDPOINT_URL: "http://localhost:*" } }
@@ -351,6 +354,7 @@ rules:
         - helm upgrade web ./chart
         - helm upgrade web ./chart --kube-context prod
         - helm upgrade web ./chart --kube-context prod-kind-1
+        - helm upgrade web ./chart --kube-context prod-orbstack
         - TERRAGRUNT_LOCAL=true terragrunt apply
         - AWS_ENDPOINT_URL=https://s3.amazonaws.com terraform apply
         - AWS_ENDPOINT_URL=http://localhost.evil.com terraform apply
@@ -366,6 +370,7 @@ rules:
         - terragrunt plan
         - helm list
         - helm upgrade web ./chart --kube-context docker-desktop
+        - helm upgrade web ./chart --kube-context orbstack
         - helm upgrade web ./chart --kube-context kind-e2e
         - helm install web ./chart --kube-context=docker-desktop
 
